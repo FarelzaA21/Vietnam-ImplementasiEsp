@@ -1,0 +1,41 @@
+# @package _global_
+
+# to execute this experiment run:
+# python src/train.py experiment=gunshot_mobilenet
+
+defaults:
+  - override /data: gunshot_audio
+  - override /model: gunshot_mobilenet
+  - override /callbacks: default
+  - override /trainer: default
+
+tags: ["gunshot", "mobilenet_v3"]
+
+seed: 12345
+
+trainer:
+  min_epochs: 10
+  max_epochs: 30
+  gradient_clip_val: 0.5
+
+model:
+  optimizer:
+    lr: 0.0005
+  net:
+    variant: small
+    pretrained: true
+    n_mels: 128
+    dropout: 0.2
+  compile: false
+
+data:
+  batch_size: 32
+  clip_duration: 1.5
+  sample_rate: 16000
+
+logger:
+  wandb:
+    tags: ${tags}
+    group: "gunshot"
+  aim:
+    experiment: "gunshot"

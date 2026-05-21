@@ -1,0 +1,10 @@
+_target_: src.data.gunshot_datamodule.GunshotAudioDataModule
+data_dir: "${paths.data_dir}/Gunshot audio dataset"
+batch_size: 16
+train_val_test_split: [0.7, 0.15, 0.15]
+sample_rate: 44100
+clip_duration: 2
+file_extensions: [".wav", ".WAV"]
+num_workers: 0
+pin_memory: False
+persistent_workers: False

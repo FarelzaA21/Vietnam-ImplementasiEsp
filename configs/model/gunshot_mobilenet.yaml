@@ -1,0 +1,32 @@
+_target_: src.models.gunshot_mobilenet_module.GunshotMobileNetLitModule
+
+optimizer:
+  _target_: torch.optim.AdamW
+  _partial_: true
+  lr: 0.0005
+  weight_decay: 0.0001
+
+scheduler:
+  _target_: torch.optim.lr_scheduler.ReduceLROnPlateau
+  _partial_: true
+  mode: min
+  factor: 0.5
+  patience: 3
+  min_lr: 1e-6
+
+net:
+  _target_: src.models.components.mobilenet_v3.MobileNetV3Backbone
+  num_classes: ${..num_classes}
+  variant: small            # "small" or "large"
+  pretrained: true
+  sample_rate: ${data.sample_rate}
+  n_fft: 1024
+  hop_length: 256
+  n_mels: 128
+  f_min: 0.0
+  f_max: null
+  dropout: 0.5
+
+num_classes: 9
+
+compile: false

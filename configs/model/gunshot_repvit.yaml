@@ -1,0 +1,33 @@
+_target_: src.models.gunshot_classifier_module.GunshotClassifierLitModule
+
+optimizer:
+  _target_: torch.optim.AdamW
+  _partial_: true
+  lr: 0.0005
+  weight_decay: 0.0001
+
+scheduler:
+  _target_: torch.optim.lr_scheduler.ReduceLROnPlateau
+  _partial_: true
+  mode: min
+  factor: 0.5
+  patience: 3
+  min_lr: 1e-6
+
+net:
+  _target_: src.models.components.repvit.RepViTBackbone
+  num_classes: ${..num_classes}
+  model_name: repvit_m0_9        # repvit_m0_9 / m1 / m1_0 / m1_1 / m1_5 / m2 / m2_3 / m3
+  pretrained: true
+  drop_rate: 0.0
+  distillation: true
+  sample_rate: ${data.sample_rate}
+  n_fft: 1024
+  hop_length: 256
+  n_mels: 128
+  f_min: 0.0
+  f_max: null
+
+num_classes: 9
+
+compile: false

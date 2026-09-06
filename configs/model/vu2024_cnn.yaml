@@ -1,0 +1,29 @@
+_target_: src.models.vu2024_module.Vu2024LitModule
+
+optimizer:
+  _target_: torch.optim.Adam
+  _partial_: true
+  lr: 0.001
+
+# gibbonNetR: luz_callback_lr_scheduler(lr_one_cycle, max_lr = learning_rate,
+# steps_per_epoch = length(train_dl), call_on = "on_batch_end")
+scheduler:
+  _target_: torch.optim.lr_scheduler.OneCycleLR
+  _partial_: true
+  max_lr: ${model.optimizer.lr}
+
+scheduler_interval: step
+
+net:
+  _target_: src.models.components.vu2024_cnn.VuTransferCNN
+  architecture: alexnet      # alexnet | vgg16 | resnet18
+  pretrained: true
+  unfreeze: false            # false = frozen feature extractor, true = fine-tuned
+
+# Weighted loss (section 2.5.2): 0.25 for the unbalanced set, 0.5 for the balanced set.
+noise_weight: 0.25
+
+# Section 2.5.3 sweeps seq(0, 1, 0.1) and reports the best F1 over the sweep.
+thresholds: [0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0]
+
+compile: false

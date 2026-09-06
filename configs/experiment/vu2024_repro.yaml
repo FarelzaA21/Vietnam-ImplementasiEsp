@@ -1,0 +1,55 @@
+# @package _global_
+
+# Reproduction of Vu et al. (2024), Ecological Indicators 167:112501
+#   "Investigating hunting in a protected area in Southeast Asia using passive
+#    acoustic monitoring with mobile smartphones and deep learning"
+#
+# Run the paper's grid:
+#   python src/train.py experiment=vu2024_repro model.net.architecture=alexnet,vgg16,resnet18 \
+#     model.net.unfreeze=false,true trainer.max_epochs=1,2,3,4,5,20 --multirun
+#
+# Training-data conditions (section 2.5.3):
+#   unbalanced  (default)  52/385 train, noise_weight=0.25
+#   balanced               data.train_dir=.../imagesvietnam/train model.noise_weight=0.5
+#   + Belize               data.train_dir=.../imagesvietnam_belize/train model.noise_weight=0.5
+#
+# ResNet18 uses a different preprocessing path in gibbonNetR and needs data.resize_mode=center_crop.
+
+defaults:
+  - override /data: vu2024_spectrogram
+  - override /model: vu2024_cnn
+  - override /callbacks: default
+  - override /trainer: default
+
+tags: ["vu2024", "baseline", "gunshot_binary"]
+
+seed: 12345
+
+trainer:
+  min_epochs: 1
+  max_epochs: 20
+
+callbacks:
+  # Section 2.5.2: early stopping on validation loss with patience 2.
+  early_stopping:
+    monitor: "val/loss"
+    mode: "min"
+    patience: 2
+  # luz has no "restore best weights": `luz_callback_early_stopping(patience = 2)` halts
+  # training and `predict()` then scores whatever the FINAL epoch produced. monitor=null
+  # makes ModelCheckpoint keep the last epoch so testing matches gibbonNetR.
+  model_checkpoint:
+    monitor: null
+    save_top_k: 1
+    save_last: False
+
+data:
+  batch_size: 32
+  num_workers: 4
+
+logger:
+  wandb:
+    tags: ${tags}
+    group: "vu2024"
+  aim:
+    experiment: "vu2024"

@@ -23,7 +23,7 @@ net:
 # Weighted loss (section 2.5.2): 0.25 for the unbalanced set, 0.5 for the balanced set.
 noise_weight: 0.25
 
-# Section 2.5.3 sweeps seq(0, 1, 0.1) and reports the best F1 over the sweep.
+# The paper's driver passes list.thresholds = seq(0, 1, .1) (the package default is seq(0.1, 1, .1)).
 thresholds: [0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0]
 
 compile: false

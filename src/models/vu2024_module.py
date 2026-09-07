@@ -22,10 +22,11 @@ class Vu2024LitModule(LightningModule):
 
     Two details are taken from the paper rather than from generic practice:
 
-    * `noise_weight` reproduces the weighted loss of section 2.5.2 - the negative class is
-      down-weighted to 0.25 on the unbalanced training set and 0.5 on the balanced one.
-    * At test time the sigmoid outputs are swept across thresholds (section 2.5.3 uses
-      `seq(0, 1, 0.1)`) and precision/recall/F1 are reported per threshold, because the paper's
+    * `noise_weight` reproduces the weighted loss of section 2.5.2. gibbonNetR passes it as
+      `pos_weight` against labels where `noise` is 1, so it down-weights the negative class;
+      applying it as a per-sample weight on negatives here is algebraically identical.
+    * At test time the sigmoid outputs are swept across thresholds (the paper's driver passes
+      `seq(0, 1, 0.1)`) and precision/recall/F1 are reported per threshold, because the
       headline numbers are all "best F1 over the sweep" rather than metrics at 0.5.
     """
 
@@ -115,7 +116,11 @@ class Vu2024LitModule(LightningModule):
     def sweep_thresholds(
         probs: torch.Tensor, targets: torch.Tensor, thresholds: Sequence[float]
     ) -> List[Dict[str, float]]:
-        """Precision/recall/F1 at each threshold, mirroring the paper's `caret` reporting."""
+        """Precision/recall/F1 at each threshold, mirroring the paper's `caret` reporting.
+
+        gibbonNetR assigns the positive class with `Probability >= threshold`, so the
+        comparison is inclusive.
+        """
         positives = targets > 0.5
         rows: List[Dict[str, float]] = []
         for threshold in thresholds:

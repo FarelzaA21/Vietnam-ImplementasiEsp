@@ -4,9 +4,9 @@
 #   "Investigating hunting in a protected area in Southeast Asia using passive
 #    acoustic monitoring with mobile smartphones and deep learning"
 #
-# Run the paper's grid:
-#   python src/train.py experiment=vu2024_repro model.net.architecture=alexnet,vgg16,resnet18 \
-#     model.net.unfreeze=false,true trainer.max_epochs=1,2,3,4,5,20 --multirun
+# Implementation is transcribed from gibbonNetR's train_CNN_binary.R, which differs from
+# the paper prose in several places (head topology, drop_last, final-vs-best epoch,
+# no-op color jitter). See docs or the module docstrings for the itemised list.
 #
 # Training-data conditions (section 2.5.3):
 #   unbalanced  (default)  52/385 train, noise_weight=0.25

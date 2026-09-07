@@ -1,0 +1,18 @@
+_target_: src.data.vu2024_datamodule.VuSpectrogramDataModule
+
+# Spectrogram release from Vu et al. (2024), DOI 10.5281/zenodo.13893977.
+# Point VU_DATA_ROOT at another copy to relocate without editing this file.
+train_dir: ${oc.env:VU_DATA_ROOT,/home/orlando/orlando/ReferenceCode/Vietnam-Gunshots/data}/imagesvietnamunbalanced/train
+valid_dir: ${oc.env:VU_DATA_ROOT,/home/orlando/orlando/ReferenceCode/Vietnam-Gunshots/data}/imagesvietnamunbalanced/valid
+# Paper's real evaluation set: two 1-hr recordings cut into sliding windows (5 gunshot / 2389 noise).
+test_dir: ${oc.env:VU_DATA_ROOT,/home/orlando/orlando/ReferenceCode/Vietnam-Gunshots/data}/testdatacombined/test
+
+batch_size: 32
+image_size: 224
+color_jitter: 0.0            # gibbonNetR default is 0 and the paper never overrides it
+resize_mode: direct          # alexnet/vgg16: direct 224x224. resnet18 needs center_crop.
+positive_class: "gunshot"
+negative_class: "noise"
+num_workers: 4
+pin_memory: True
+persistent_workers: True

@@ -1,0 +1,8 @@
+condition,fine_tuned,paper_precision,paper_recall,paper_f1,paper_auc,paper_arch,paper_epochs,paper_threshold,source
+Vietnam unbalanced,True,0.83,0.83,0.83,,VGG16,3,0.90,Table 2
+Vietnam unbalanced,False,0.75,1.00,0.86,0.98,AlexNet,2,0.80,Table 2 (highest F1 overall)
+Vietnam balanced,True,0.67,1.00,0.80,,VGG16,3;5;20,0.30;0.70;0.80;0.90,Table 2
+Vietnam balanced,False,0.55,1.00,0.71,,AlexNet,4,0.90,Table 2
+Vietnam + Belize,True,0.60,1.00,0.75,,VGG16,5,0.90,Table 2
+Vietnam + Belize,False,0.11,0.83,0.20,,VGG16,4,0.90,Table 2
+Vietnam unbalanced -> Belize,False,0.36,0.92,0.52,0.60,AlexNet,2,,Section 3.3 prose

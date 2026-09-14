@@ -162,12 +162,27 @@ class Vu2024LitModule(LightningModule):
         self.log("test/recall_at_best_f1", best["recall"])
 
         if self.trainer is not None and self.trainer.default_root_dir:
-            output_path = Path(self.trainer.default_root_dir) / "performance_table.csv"
-            output_path.parent.mkdir(parents=True, exist_ok=True)
-            with output_path.open("w", newline="") as handle:
+            output_dir = Path(self.trainer.default_root_dir)
+            output_dir.mkdir(parents=True, exist_ok=True)
+            with (output_dir / "performance_table.csv").open("w", newline="") as handle:
                 writer = csv.DictWriter(handle, fieldnames=list(rows[0]))
                 writer.writeheader()
                 writer.writerows(rows)
+            self._write_predictions(output_dir / "test_predictions.csv", probs, targets)
+
+    def _write_predictions(self, path: Path, probs: torch.Tensor, targets: torch.Tensor) -> None:
+        """Per-clip P(gunshot), mirroring gibbonNetR's output_TrainedModel_testdata.csv.
+
+        The test loader is unshuffled, so row i is the datamodule's i-th test sample; the
+        filename is recovered from it when the datamodule exposes `samples`.
+        """
+        samples = getattr(getattr(self.trainer.datamodule, "data_test", None), "samples", None)
+        with path.open("w", newline="") as handle:
+            writer = csv.writer(handle)
+            writer.writerow(["file", "probability", "label"])
+            for index, (probability, label) in enumerate(zip(probs.tolist(), targets.tolist())):
+                name = samples[index][0].name if samples is not None and index < len(samples) else str(index)
+                writer.writerow([name, f"{probability:.6f}", int(label)])
 
     def setup(self, stage: str) -> None:
         if self.hparams.compile and stage == "fit":

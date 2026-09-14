@@ -24,7 +24,7 @@ class VuSpectrogramDataModule(LightningDataModule):
         batch_size: int = 32,
         image_size: int = 224,
         color_jitter: float = 0.0,
-        resize_mode: str = "direct",
+        architecture: str = "alexnet",
         positive_class: str = "gunshot",
         negative_class: str = "noise",
         num_workers: int = 0,
@@ -39,6 +39,12 @@ class VuSpectrogramDataModule(LightningDataModule):
         self.data_test: Optional[VuSpectrogramDataset] = None
         self.batch_size_per_device = batch_size
 
+    @property
+    def resize_mode(self) -> str:
+        """gibbonNetR branches on `str_detect(architecture, "resnet")`: ResNets get
+        resize(256) + center_crop(224), everything else resize(224, 224)."""
+        return "center_crop" if "resnet" in self.hparams.architecture else "direct"
+
     def _build(self, directory: str, train: bool) -> VuSpectrogramDataset:
         return VuSpectrogramDataset(
             root_dir=directory,
@@ -47,7 +53,7 @@ class VuSpectrogramDataModule(LightningDataModule):
             image_size=self.hparams.image_size,
             train=train,
             color_jitter=self.hparams.color_jitter,
-            resize_mode=self.hparams.resize_mode,
+            resize_mode=self.resize_mode,
         )
 
     def setup(self, stage: Optional[str] = None) -> None:

@@ -1,0 +1,22 @@
+# @package _global_
+
+# Vu et al. (2024) "Vietnam balanced" training condition (section 2.5.3).
+#
+#   python src/train.py experiment=vu2024_balanced                            # paper model on this data
+#   python src/train.py experiment=vu2024_balanced hparams_search=vu2024_grid  # this condition's Table 2 slice
+#
+# The authors balanced the classes by shipping 7 duplicate copies of each of the 52 gunshot
+# images (364 / 385) and set noise.weight = 0.5. Everything else is inherited from vu2024_repro.
+
+defaults:
+  - vu2024_repro
+
+tags: ["vu2024", "baseline", "gunshot_binary", "balanced"]
+task_name: vu2024_balanced
+
+data:
+  train_dir: ${oc.env:VU_DATA_ROOT,/home/orlando/orlando/ReferenceCode/Vietnam-Gunshots/data}/imagesvietnam/train
+  valid_dir: ${oc.env:VU_DATA_ROOT,/home/orlando/orlando/ReferenceCode/Vietnam-Gunshots/data}/imagesvietnam/valid
+
+model:
+  noise_weight: 0.5

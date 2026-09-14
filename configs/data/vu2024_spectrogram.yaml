@@ -10,7 +10,7 @@ test_dir: ${oc.env:VU_DATA_ROOT,/home/orlando/orlando/ReferenceCode/Vietnam-Guns
 batch_size: 32
 image_size: 224
 color_jitter: 0.0            # gibbonNetR default is 0 and the paper never overrides it
-resize_mode: direct          # alexnet/vgg16: direct 224x224. resnet18 needs center_crop.
+architecture: ${model.net.architecture}   # picks the resnet vs alexnet/vgg16 transform path
 positive_class: "gunshot"
 negative_class: "noise"
 num_workers: 4

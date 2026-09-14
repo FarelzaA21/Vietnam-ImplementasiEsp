@@ -1,0 +1,33 @@
+# @package _global_
+
+# The Table 2 sweep from Vu et al. (2024): every architecture x fine-tuning x epoch-count
+# combination the authors trained, for whichever training-data condition it is attached to.
+#
+#   python src/train.py experiment=vu2024_repro      hparams_search=vu2024_grid   # 36 runs
+#   python src/train.py experiment=vu2024_balanced   hparams_search=vu2024_grid
+#   python src/train.py experiment=vu2024_vietbelize hparams_search=vu2024_grid
+#   python src/train.py experiment=vu2024_generalize hparams_search=vu2024_grid
+#
+# Mirrors the loops in the authors' driver script:
+#   architectures <- c('alexnet', 'vgg16', 'resnet18'); freeze.param <- c(TRUE, FALSE)
+#   epoch.iterations <- c(1, 2, 3, 4, 5, 20)
+# The ResNet transform path follows the architecture automatically (data.architecture).
+#
+# Results land in logs/<task_name>/multiruns/<timestamp>/<arch>_ft<bool>_e<epochs>/.
+# Rebuild Table 2 afterwards with scripts/vu2024/aggregate_results.py.
+
+hydra:
+  mode: "MULTIRUN"
+  sweeper:
+    params:
+      model.net.architecture: alexnet, vgg16, resnet18
+      model.net.unfreeze: false, true
+      trainer.max_epochs: 1, 2, 3, 4, 5, 20
+  sweep:
+    subdir: ${model.net.architecture}_ft${model.net.unfreeze}_e${trainer.max_epochs}
+
+# No checkpoint is written during the sweep. train.py then tests the in-memory model from
+# the final epoch, which is exactly what luz's predict() scores - and keeps 144 runs off disk.
+callbacks:
+  model_checkpoint:
+    save_top_k: 0

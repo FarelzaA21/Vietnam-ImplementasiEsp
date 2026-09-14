@@ -1,0 +1,18 @@
+# @package _global_
+
+# Vu et al. (2024) generalizability test (section 3.3): the deployed model above, scored on
+# the Belize corpus of Katsis et al. (2022a) - 596 gunshots / 1,261 noise.
+#
+#   python src/train.py experiment=vu2024_generalize
+#
+# Paper reports: maximum F1 = 0.52 at precision = 0.36, recall = 0.92, AUC-ROC = 0.60.
+# This set has zero overlap with any Vietnam training split and is the project's yardstick.
+
+defaults:
+  - vu2024_repro
+
+tags: ["vu2024", "baseline", "gunshot_binary", "paper_model", "generalize"]
+task_name: vu2024_generalize
+
+data:
+  test_dir: ${oc.env:VU_DATA_ROOT,/home/orlando/orlando/ReferenceCode/Vietnam-Gunshots/data}/imagesbelize/train

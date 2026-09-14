@@ -1,19 +1,26 @@
 # @package _global_
 
-# Reproduction of Vu et al. (2024), Ecological Indicators 167:112501
-#   "Investigating hunting in a protected area in Southeast Asia using passive
-#    acoustic monitoring with mobile smartphones and deep learning"
+# THE paper model from Vu et al. (2024), Ecological Indicators 167:112501 - runs with no overrides.
+#
+#   python src/train.py experiment=vu2024_repro
+#
+# Pinned to the configuration the authors deployed (their driver script, lines 243-270):
+#   AlexNet, ImageNet-pretrained, feature extractor frozen, 2 epochs, Adam lr 0.001,
+#   batch 32, OneCycle LR, noise weight 0.25, early stopping patience 2 on validation loss,
+#   trained on the unbalanced Vietnam set (52 gunshot / 385 noise).
+# It is also Table 2's highest-F1 row (0.86 at threshold 0.80) on the sliding-window test set.
 #
 # Implementation is transcribed from gibbonNetR's train_CNN_binary.R, which differs from
-# the paper prose in several places (head topology, drop_last, final-vs-best epoch,
-# no-op color jitter). See docs or the module docstrings for the itemised list.
+# the paper prose in several places (head topology, drop_last, final-vs-best epoch, no-op
+# color jitter). See docs/vu2024_baseline.md for the itemised list.
 #
-# Training-data conditions (section 2.5.3):
-#   unbalanced  (default)  52/385 train, noise_weight=0.25
-#   balanced               data.train_dir=.../imagesvietnam/train model.noise_weight=0.5
-#   + Belize               data.train_dir=.../imagesvietnam_belize/train model.noise_weight=0.5
+# The other training-data conditions inherit from this file and change only the data:
+#   experiment=vu2024_balanced     imagesvietnam (7 copies of each gunshot), noise weight 0.5
+#   experiment=vu2024_vietbelize   imagesvietnam_belize (+510 Belize gunshots), noise weight 0.5
+#   experiment=vu2024_generalize   this model, scored on the Belize set (section 3.3)
 #
-# ResNet18 uses a different preprocessing path in gibbonNetR and needs data.resize_mode=center_crop.
+# Add hparams_search=vu2024_grid to any of them to run that condition's slice of Table 2
+# (3 architectures x {frozen, fine-tuned} x {1,2,3,4,5,20} epochs = 36 runs).
 
 defaults:
   - override /data: vu2024_spectrogram
@@ -21,23 +28,34 @@ defaults:
   - override /callbacks: default
   - override /trainer: default
 
-tags: ["vu2024", "baseline", "gunshot_binary"]
+tags: ["vu2024", "baseline", "gunshot_binary", "paper_model"]
+task_name: vu2024_repro
 
+# The paper sets no seed; this one only makes *our* run repeatable.
 seed: 12345
 
 trainer:
   min_epochs: 1
-  max_epochs: 20
+  max_epochs: 2
+
+model:
+  net:
+    architecture: alexnet
+    pretrained: true
+    unfreeze: false          # freeze.param <- c(FALSE) -> feature extractor frozen
+  noise_weight: 0.25         # unbalanced training set
+  optimizer:
+    lr: 0.001
 
 callbacks:
-  # Section 2.5.2: early stopping on validation loss with patience 2.
+  # gibbonNetR passes early.stop = "yes" on every run: luz_callback_early_stopping(patience = 2),
+  # default monitor valid_loss. Cannot trigger within 2 epochs, kept for fidelity.
   early_stopping:
     monitor: "val/loss"
     mode: "min"
     patience: 2
-  # luz has no "restore best weights": `luz_callback_early_stopping(patience = 2)` halts
-  # training and `predict()` then scores whatever the FINAL epoch produced. monitor=null
-  # makes ModelCheckpoint keep the last epoch so testing matches gibbonNetR.
+  # luz has no "restore best weights": predict() scores whatever the FINAL epoch produced.
+  # monitor=null makes ModelCheckpoint keep the last epoch so testing matches gibbonNetR.
   model_checkpoint:
     monitor: null
     save_top_k: 1

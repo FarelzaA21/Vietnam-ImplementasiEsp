@@ -1,8 +1,12 @@
 """Rebuild the Vu et al. (2024) Table 2 summary from the reproduction grid.
 
 Each run writes `performance_table.csv` (precision/recall/F1 at every threshold in the
-paper's seq(0, 1, 0.1) sweep) next to the Lightning CSV logs. The paper reports the best
-F1, best precision and best recall *over the sweep*, so this picks the same way.
+paper's seq(0, 1, 0.1) sweep) next to the Lightning CSV logs, and Hydra writes the resolved
+config to `.hydra/config.yaml`. Runs are identified from that config, so single runs
+(`logs/<task>/runs/<ts>/`) and sweeps (`logs/<task>/multiruns/<ts>/<job>/`) are read alike.
+
+The paper reports the best F1, best precision and best recall *over the sweep*, so this
+picks the same way.
 
 Usage:
     python scripts/vu2024/aggregate_results.py [--logs logs] [--out outputs/vu2024_table2.csv]
@@ -12,19 +16,25 @@ from __future__ import annotations
 
 import argparse
 import csv
-import re
 from pathlib import Path
 from typing import Dict, Iterator, List, Optional
 
-RUN_NAME = re.compile(r"^vu2024_(?P<condition>\w+?)_(?P<arch>alexnet|vgg16|resnet18)_(?P<tuning>frozen|ft)_e(?P<epochs>\d+)$")
+import yaml
 
-CONDITION_LABELS = {
-    "unbalanced": "Vietnam unbalanced",
-    "balanced": "Vietnam balanced",
-    "vietbelize": "Vietnam + Belize",
-    "generalize": "Vietnam unbalanced -> Belize",
-}
 ARCH_LABELS = {"alexnet": "AlexNet", "vgg16": "VGG16", "resnet18": "ResNet18"}
+
+
+def condition_of(train_dir: str, test_dir: str) -> Optional[str]:
+    """Name the paper's training-data condition from the (unresolved) data paths."""
+    if "imagesbelize" in test_dir:
+        return "Vietnam unbalanced -> Belize"
+    if "imagesvietnam_belize" in train_dir:
+        return "Vietnam + Belize"
+    if "imagesvietnamunbalanced" in train_dir:
+        return "Vietnam unbalanced"
+    if "imagesvietnam" in train_dir:
+        return "Vietnam balanced"
+    return None
 
 
 def read_sweep(path: Path) -> List[Dict[str, float]]:
@@ -43,35 +53,39 @@ def read_test_auroc(run_dir: Path) -> Optional[float]:
 
 
 def iter_runs(logs_dir: Path) -> Iterator[Dict[str, object]]:
-    for task_dir in sorted(logs_dir.glob("vu2024_*")):
-        match = RUN_NAME.match(task_dir.name)
-        if not match:
+    for sweep_path in sorted(logs_dir.glob("vu2024*/**/performance_table.csv")):
+        run_dir = sweep_path.parent
+        config_path = run_dir / ".hydra" / "config.yaml"
+        if not config_path.exists():
             continue
-        for run_dir in sorted(task_dir.glob("runs/*")):
-            sweep_path = run_dir / "performance_table.csv"
-            if not sweep_path.exists():
-                continue
-            rows = read_sweep(sweep_path)
-            best_f1 = max(rows, key=lambda r: r["f1"])
-            # Ties on precision/recall are broken by F1, matching get_best_performance().
-            best_precision = max(rows, key=lambda r: (r["precision"], r["f1"]))
-            best_recall = max(rows, key=lambda r: (r["recall"], r["f1"]))
-            yield {
-                "condition": CONDITION_LABELS.get(match["condition"], match["condition"]),
-                "architecture": ARCH_LABELS[match["arch"]],
-                "fine_tuned": match["tuning"] == "ft",
-                "n_epochs": int(match["epochs"]),
-                "best_f1": best_f1["f1"],
-                "f1_threshold": best_f1["threshold"],
-                "precision_at_best_f1": best_f1["precision"],
-                "recall_at_best_f1": best_f1["recall"],
-                "tp_at_best_f1": int(best_f1["tp"]),
-                "fp_at_best_f1": int(best_f1["fp"]),
-                "best_precision": best_precision["precision"],
-                "best_recall": best_recall["recall"],
-                "auroc": read_test_auroc(run_dir),
-                "run_dir": str(run_dir),
-            }
+        with config_path.open() as handle:
+            cfg = yaml.safe_load(handle)
+
+        condition = condition_of(str(cfg["data"]["train_dir"]), str(cfg["data"]["test_dir"]))
+        if condition is None:
+            continue
+
+        rows = read_sweep(sweep_path)
+        best_f1 = max(rows, key=lambda r: r["f1"])
+        # Ties on precision/recall are broken by F1, matching get_best_performance().
+        best_precision = max(rows, key=lambda r: (r["precision"], r["f1"]))
+        best_recall = max(rows, key=lambda r: (r["recall"], r["f1"]))
+        yield {
+            "condition": condition,
+            "architecture": ARCH_LABELS[cfg["model"]["net"]["architecture"]],
+            "fine_tuned": bool(cfg["model"]["net"]["unfreeze"]),
+            "n_epochs": int(cfg["trainer"]["max_epochs"]),
+            "best_f1": best_f1["f1"],
+            "f1_threshold": best_f1["threshold"],
+            "precision_at_best_f1": best_f1["precision"],
+            "recall_at_best_f1": best_f1["recall"],
+            "tp_at_best_f1": int(best_f1["tp"]),
+            "fp_at_best_f1": int(best_f1["fp"]),
+            "best_precision": best_precision["precision"],
+            "best_recall": best_recall["recall"],
+            "auroc": read_test_auroc(run_dir),
+            "run_dir": str(run_dir),
+        }
 
 
 def main() -> None:
@@ -80,12 +94,22 @@ def main() -> None:
     parser.add_argument("--out", type=Path, default=Path("outputs/vu2024_table2.csv"))
     args = parser.parse_args()
 
-    records = sorted(
-        iter_runs(args.logs),
-        key=lambda r: (r["condition"], r["architecture"], r["fine_tuned"], r["n_epochs"]),
-    )
+    # One run per (condition, architecture, fine-tuned, epochs): the newest wins, so an
+    # older attempt left behind in logs/ cannot inflate a "best over the sweep" cell.
+    latest: Dict[tuple, Dict[str, object]] = {}
+    duplicates = 0
+    for record in iter_runs(args.logs):
+        key = (record["condition"], record["architecture"], record["fine_tuned"], record["n_epochs"])
+        if key in latest:
+            duplicates += 1
+            if Path(record["run_dir"]).stat().st_mtime <= Path(latest[key]["run_dir"]).stat().st_mtime:
+                continue
+        latest[key] = record
+    records = sorted(latest.values(), key=lambda r: (r["condition"], r["architecture"], r["fine_tuned"], r["n_epochs"]))
     if not records:
-        raise SystemExit(f"No vu2024_* runs with a performance_table.csv under {args.logs}")
+        raise SystemExit(f"No vu2024* runs with a performance_table.csv under {args.logs}")
+    if duplicates:
+        print(f"note: {duplicates} older duplicate run(s) skipped; newest kept per config\n")
 
     args.out.parent.mkdir(parents=True, exist_ok=True)
     with args.out.open("w", newline="") as handle:

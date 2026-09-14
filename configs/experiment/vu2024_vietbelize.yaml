@@ -1,0 +1,22 @@
+# @package _global_
+
+# Vu et al. (2024) "Vietnam + Belize" training condition (section 2.5.3).
+#
+#   python src/train.py experiment=vu2024_vietbelize                            # paper model on this data
+#   python src/train.py experiment=vu2024_vietbelize hparams_search=vu2024_grid  # this condition's Table 2 slice
+#
+# The 52 Vietnam gunshots plus 510 from Katsis et al. (2022a) (562 / 385), noise.weight = 0.5.
+# Everything else is inherited from vu2024_repro.
+
+defaults:
+  - vu2024_repro
+
+tags: ["vu2024", "baseline", "gunshot_binary", "vietbelize"]
+task_name: vu2024_vietbelize
+
+data:
+  train_dir: ${oc.env:VU_DATA_ROOT,/home/orlando/orlando/ReferenceCode/Vietnam-Gunshots/data}/imagesvietnam_belize/train
+  valid_dir: ${oc.env:VU_DATA_ROOT,/home/orlando/orlando/ReferenceCode/Vietnam-Gunshots/data}/imagesvietnam_belize/valid
+
+model:
+  noise_weight: 0.5

@@ -1,0 +1,29 @@
+_target_: src.data.vu2024_audio_datamodule.VuAudioDataModule
+
+# Manifests (wav + label + AlexNet teacher logit) from scripts/vu2024_esp/build_manifests.py.
+train_manifest: ${paths.data_dir}/processed/vu2024_esp/manifests/train.csv
+valid_manifest: ${paths.data_dir}/processed/vu2024_esp/manifests/valid.csv
+# The sliding-window recordings: the only test split with no source recording in training.
+test_manifest: ${paths.data_dir}/processed/vu2024_esp/manifests/test_windows.csv
+
+# SINGLE SOURCE OF TRUTH for the on-device frontend (src/data/components/melspec_frontend.py).
+# scripts/vu2024_esp/export_tflite.py writes these same values into the firmware header.
+frontend:
+  sample_rate: 16000
+  n_fft: 512
+  win_length: 512 # 32 ms periodic Hann window
+  hop_length: 256 # 16 ms
+  n_mels: 32
+  f_min: 50.0
+  f_max: 7800.0
+  num_frames: 374 # context = 373 * 256 + 512 = 96000 samples = one 6 s Vu clip
+  log_offset: 1.0e-6
+  # Train-split scalar statistics: python scripts/vu2024_esp/frontend_norm.py
+  norm_mean: -9.432395
+  norm_std: 4.778866
+
+batch_size: 32
+gain_db: 6.0
+num_workers: 8
+pin_memory: True
+persistent_workers: True

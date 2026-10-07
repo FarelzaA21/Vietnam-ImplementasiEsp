@@ -1,0 +1,41 @@
+_target_: src.models.vu2024_kd_module.Vu2024DistillLitModule
+
+optimizer:
+  _target_: torch.optim.Adam
+  _partial_: true
+  lr: 0.003
+  weight_decay: 0.0001
+
+scheduler:
+  _target_: torch.optim.lr_scheduler.ReduceLROnPlateau
+  _partial_: true
+  mode: min
+  factor: 0.5
+  patience: 5
+  min_lr: 1.0e-5
+
+scheduler_interval: epoch
+
+# 24/48 channels, 4 blocks on a 374 x 32 patch: 10.6 k parameters, 4.8 M MACs and a
+# ~90 KB peak int8 activation pair, versus 7.3 M parameters and 660 M MACs for the AlexNet.
+# A stem stride of 4 in time would halve the MACs but its 3-tap kernel then skips one
+# frame in four, which a few-frame gunshot can fall into.
+net:
+  _target_: src.models.components.vu_tiny_cnn.VuTinyCNN
+  base_channels: 24
+  head_channels: 48
+  num_blocks: 4
+  strided_blocks: [0, 2]
+  stem_stride: [2, 2]
+  dropout: 0.2
+
+# Same class weighting as the teacher on the unbalanced set (paper section 2.5.2).
+noise_weight: 0.25
+
+# Distillation: alpha = 0 is the labels-only baseline.
+alpha: 0.5
+temperature: 4.0
+
+thresholds: [0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0]
+
+compile: false

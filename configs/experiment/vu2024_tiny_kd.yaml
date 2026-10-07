@@ -1,0 +1,39 @@
+# @package _global_
+
+# ESP32-sized student of the Vu et al. (2024) AlexNet, distilled on the same Vietnam clips.
+#
+#   python scripts/vu2024_esp/build_manifests.py --ckpt <vu2024_repro run>/checkpoints/epoch_001.ckpt
+#   python src/train.py experiment=vu2024_tiny_kd trainer=gpu
+#   python src/train.py experiment=vu2024_tiny_kd trainer=gpu model.alpha=0.0   # no distillation
+#
+# Export for esp-tflite-micro afterwards: scripts/vu2024_esp/README.md.
+
+defaults:
+  - override /data: vu2024_audio
+  - override /model: vu2024_tiny_kd
+  - override /callbacks: default
+  - override /trainer: default
+
+tags: ["vu2024", "esp32", "distillation"]
+task_name: vu2024_tiny_kd
+
+seed: 12345
+
+trainer:
+  min_epochs: 10
+  max_epochs: 100
+
+# 17 validation positives: val/auroc saturates within a few epochs, so the loss decides.
+callbacks:
+  model_checkpoint:
+    monitor: "val/loss"
+    mode: "min"
+    save_last: False
+  early_stopping:
+    monitor: "val/loss"
+    mode: "min"
+    patience: 15
+
+logger:
+  csv:
+    name: vu2024_tiny_kd

@@ -1,0 +1,12 @@
+CONFIG_IDF_TARGET="esp32s3"
+CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ_240=y
+CONFIG_COMPILER_OPTIMIZATION_PERF=y
+# Every ESP32-S3 module has at least 4 MB of flash.
+CONFIG_ESPTOOLPY_FLASHSIZE_4MB=y
+# 1.5 MB app partition: TFLite Micro + the 400 KB self-test clips.
+CONFIG_PARTITION_TABLE_SINGLE_APP_LARGE=y
+CONFIG_ESP_MAIN_TASK_STACK_SIZE=8192
+# Log on UART0 (the "UART"/"COM" USB port of DevKitC-style boards) and also on the native USB
+# port, so the same image talks on either connector, including native-USB-only boards.
+CONFIG_ESP_CONSOLE_UART_DEFAULT=y
+CONFIG_ESP_CONSOLE_SECONDARY_USB_SERIAL_JTAG=y

@@ -43,6 +43,11 @@ It is the only split that shares no source recording with training, and it has o
 
 ## Firmware integration (ESP-IDF)
 
+**Ready to flash:** [`vu_gunshot_s3/`](vu_gunshot_s3/README.md) is an ESP-IDF project for the
+ESP32-S3 that does all of the steps below, with a prebuilt image that needs only `esptool`.
+It runs a golden-clip self-test at boot, then live detection from an INMP441. The steps are
+kept here for porting to another firmware.
+
 1. Add `espressif/esp-tflite-micro` with `idf.py add-dependency "espressif/esp-tflite-micro"`.
    Copy `vu_tiny_model/` into your component.
 2. Op resolver: `MicroMutableOpResolver<7>` with `AddConv2D`, `AddDepthwiseConv2D`,
@@ -80,6 +85,7 @@ python src/train.py -m experiment=vu2024_tiny_kd trainer=gpu logger=csv seed=1,2
 python scripts/vu2024_esp/evaluate.py --ckpt 'logs/vu2024_tiny_kd/multiruns/<date>/*/checkpoints/*.ckpt'
 python scripts/vu2024_esp/export_tflite.py prepare --ckpt <chosen run>/checkpoints/epoch_XXX.ckpt
 conda run -n gunshot_export python scripts/vu2024_esp/export_tflite.py convert
+python scripts/vu2024_esp/make_golden.py              # C frontend check + firmware self-test clips
 ```
 
 `convert` fails if int8 loses more than 0.01 AUC on any evaluation split.

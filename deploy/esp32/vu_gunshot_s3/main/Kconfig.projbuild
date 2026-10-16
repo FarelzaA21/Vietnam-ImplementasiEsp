@@ -1,0 +1,60 @@
+menu "Vu gunshot detector"
+
+    config VU_RUN_SELFTEST
+        bool "Run the golden-clip self-test at boot"
+        default y
+        help
+            Streams the clips in main/golden.bin through the frontend and the model and prints
+            the int8 features and logit next to the Python values. Needs no microphone.
+
+    config VU_LIVE_MIC
+        bool "Run live detection from an I2S microphone"
+        default y
+
+    config VU_I2S_BCLK_GPIO
+        int "I2S BCLK (mic SCK) GPIO"
+        depends on VU_LIVE_MIC
+        default 4
+
+    config VU_I2S_WS_GPIO
+        int "I2S WS (mic WS) GPIO"
+        depends on VU_LIVE_MIC
+        default 5
+
+    config VU_I2S_DIN_GPIO
+        int "I2S data in (mic SD) GPIO"
+        depends on VU_LIVE_MIC
+        default 6
+
+    config VU_MIC_SHIFT
+        int "Right shift from the 32-bit I2S sample to s16"
+        depends on VU_LIVE_MIC
+        range 8 16
+        default 16
+        help
+            16 maps a full-scale 24-bit mic (INMP441) to full-scale s16, the same dBFS as the
+            training wavs. Each step lower adds 6 dB of gain.
+
+    config VU_INFER_EVERY_FRAMES
+        int "Run the model every N feature frames (16 ms each)"
+        depends on VU_LIVE_MIC
+        range 1 374
+        default 62
+
+    config VU_LED_GPIO
+        int "GPIO of a plain LED lit on detection (-1: none)"
+        depends on VU_LIVE_MIC
+        range -1 48
+        default -1
+        help
+            A plain on/off LED only. The RGB LED on ESP32-S3-DevKitC-1 (GPIO 38 or 48) is a
+            WS2812 and does not light from a GPIO level.
+
+    config VU_ARENA_KB
+        int "TFLite Micro tensor arena (KB)"
+        default 160
+        help
+            TFLite Micro on the host needs 157 KB for this model. Set it to the "arena used"
+            value printed at boot plus a small margin.
+
+endmenu

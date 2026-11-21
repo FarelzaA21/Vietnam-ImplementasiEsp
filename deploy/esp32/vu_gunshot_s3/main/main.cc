@@ -4,7 +4,8 @@
 // Boot:  1. load the model and allocate the arena (prints the arena actually used),
 //        2. self-test: stream main/golden.bin through frontend + model and compare with Python,
 //        3. live: INMP441 on I2S at 16 kHz; a 374 x 32 int8 feature ring holds the last 6 s and
-//           the model scores it every CONFIG_VU_INFER_EVERY_FRAMES frames.
+//           the model scores it every CONFIG_VU_INFER_EVERY_FRAMES frames,
+//        or 3. PC stream: 6 s windows of PCM from host/stream_dataset.py over the console UART.
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -12,6 +13,7 @@
 
 #include "driver/gpio.h"
 #include "driver/i2s_std.h"
+#include "driver/uart.h"
 #include "esp_heap_caps.h"
 #include "esp_log.h"
 #include "esp_timer.h"
@@ -287,6 +289,80 @@ void infer_task(void *)
 }
 #endif  // CONFIG_VU_LIVE_MIC
 
+#if CONFIG_VU_PC_STREAM
+// PC streaming test (host/stream_dataset.py), one 6 s window at a time over the console UART:
+//   host "VUW1"                                  -> esp "VUR READY"
+//   host kStreamBlockHops hops of s16le PCM      -> esp "VUR ACK"   (until kStreamHops hops)
+//                                                   esp "VUR RESULT logit=... p=... gunshot=..."
+// The ACK per block is the flow control, so no audio is dropped while the model runs.
+constexpr uart_port_t kStreamUart = static_cast<uart_port_t>(CONFIG_ESP_CONSOLE_UART_NUM);
+constexpr int kStreamHops = VU_TINY_CONTEXT_SAMPLES / VU_TINY_HOP_LENGTH;
+constexpr int kStreamBlockHops = 25;
+static_assert(kStreamHops % kStreamBlockHops == 0, "a window must be a whole number of blocks");
+constexpr TickType_t kStreamTimeout = pdMS_TO_TICKS(3000);
+
+void stream_wait_magic()
+{
+    static const char magic[] = "VUW1";
+    int matched = 0;
+    while (matched < 4) {
+        uint8_t c;
+        if (uart_read_bytes(kStreamUart, &c, 1, portMAX_DELAY) != 1) {
+            continue;
+        }
+        matched = c == magic[matched] ? matched + 1 : (c == magic[0] ? 1 : 0);
+    }
+}
+
+void stream_task(void *)
+{
+    ESP_ERROR_CHECK(uart_driver_install(kStreamUart, 16 * 1024, 0, 0, nullptr, 0));
+    static int16_t block[kStreamBlockHops * VU_TINY_HOP_LENGTH];
+    int8_t frame[VU_TINY_N_MELS];
+    printf("VUR IDLE\n");
+    fflush(stdout);
+    while (true) {
+        stream_wait_magic();
+        vu_frontend_reset(&g_frontend);
+        g_ring.reset();
+        printf("VUR READY\n");
+        fflush(stdout);
+
+        int64_t frontend_us = 0;
+        bool complete = true;
+        for (int b = 0; b < kStreamHops / kStreamBlockHops; ++b) {
+            const int got = uart_read_bytes(kStreamUart, block, sizeof(block), kStreamTimeout);
+            if (got != static_cast<int>(sizeof(block))) {
+                printf("VUR ERROR timeout in block %d (%d of %u bytes)\n", b, got < 0 ? 0 : got, sizeof(block));
+                fflush(stdout);
+                complete = false;
+                break;
+            }
+            const int64_t start = esp_timer_get_time();
+            for (int h = 0; h < kStreamBlockHops; ++h) {
+                if (vu_frontend_push(&g_frontend, &block[h * VU_TINY_HOP_LENGTH], frame)) {
+                    g_ring.push(frame);
+                }
+            }
+            frontend_us += esp_timer_get_time() - start;
+            printf("VUR ACK\n");
+            fflush(stdout);
+        }
+        if (!complete) {
+            continue;
+        }
+
+        g_ring.unroll(model_input());
+        int64_t invoke_us;
+        const float logit = invoke_model(&invoke_us);
+        printf("VUR RESULT logit=%.4f p=%.4f gunshot=%d frontend_ms=%.3f model_ms=%.1f\n", logit,
+               1.0f / (1.0f + expf(-logit)), logit >= VU_TINY_THRESHOLD_LOGIT, frontend_us / 1000.0 / g_ring.count,
+               invoke_us / 1000.0);
+        fflush(stdout);
+    }
+}
+#endif  // CONFIG_VU_PC_STREAM
+
 }  // namespace
 
 extern "C" void app_main(void)
@@ -307,5 +383,9 @@ extern "C" void app_main(void)
     ESP_LOGI(TAG, "listening: I2S BCLK=%d WS=%d SD=%d, scoring the last 6 s every %.2f s", CONFIG_VU_I2S_BCLK_GPIO,
              CONFIG_VU_I2S_WS_GPIO, CONFIG_VU_I2S_DIN_GPIO,
              CONFIG_VU_INFER_EVERY_FRAMES * VU_TINY_HOP_LENGTH / static_cast<float>(VU_TINY_SAMPLE_RATE));
+#endif
+#if CONFIG_VU_PC_STREAM
+    ESP_LOGI(TAG, "PC stream: waiting for host/stream_dataset.py on UART%d", CONFIG_ESP_CONSOLE_UART_NUM);
+    xTaskCreate(stream_task, "vu_stream", 6144, nullptr, 5, nullptr);
 #endif
 }

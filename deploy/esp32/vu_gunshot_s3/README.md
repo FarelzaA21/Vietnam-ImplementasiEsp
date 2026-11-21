@@ -11,12 +11,17 @@ At boot it:
 2. **self-test**: streams two `test_windows` clips (`main/golden.bin`: one gunshot, one noise)
    through the on-device frontend and model, then prints the int8 features and logit next to the
    Python/TFLite values plus the timing per frame and per window. No microphone needed;
-3. **live**: reads an INMP441 I2S mic at 16 kHz, keeps the last 6 s as a 374 x 32 int8 feature
-   ring, and scores it every ~1 s:
-   `t=12.3s level=-48.2 dBFS logit=-3.10 p=0.043 model=<ms>`, with `<<< GUNSHOT` when
-   `logit >= VU_TINY_THRESHOLD_LOGIT`.
+3. one of (menuconfig, "Vu gunshot detector"):
+   - **PC stream** (`CONFIG_VU_PC_STREAM`, the default): waits on the console UART for 6 s
+     windows of PCM sent by `host/stream_dataset.py` from wav files on the PC, runs the frontend
+     and the model on the ESP32 and sends each logit back. See [PC stream testing](#pc-stream-testing);
+   - **live** (`CONFIG_VU_LIVE_MIC`, turns PC stream off): reads an INMP441 I2S mic at 16 kHz,
+     keeps the last 6 s as a 374 x 32 int8 feature ring, and scores it every ~1 s:
+     `t=12.3s level=-48.2 dBFS logit=-3.10 p=0.043 model=<ms>`, with `<<< GUNSHOT` when
+     `logit >= VU_TINY_THRESHOLD_LOGIT`.
 
-The log goes to UART0 and to the native USB port, so either USB connector works.
+The log goes to UART0 at **921600 baud** and to the native USB port. PC stream needs the UART
+port (the USB-UART bridge); the log works on either connector.
 
 ## Wiring (INMP441 -> ESP32-S3, defaults; change in menuconfig)
 
@@ -32,22 +37,25 @@ The log goes to UART0 and to the native USB port, so either USB connector works.
 ## Flash the prebuilt image (no ESP-IDF needed)
 
 `prebuilt/vu_gunshot_s3_merged.bin` is bootloader + partition table + app in one file, built
-with the defaults above (pins 4/5/6, self-test on, no LED). On the computer the board is
-plugged into:
+with the defaults (self-test on, PC stream on, live mic off, 240 KB arena, console 921600 baud).
+On the computer the board is plugged into:
 
 ```bash
 pip install esptool pyserial
 python -m esptool --chip esp32s3 --port /dev/ttyACM0 write_flash 0x0 prebuilt/vu_gunshot_s3_merged.bin
-python -m serial.tools.miniterm /dev/ttyACM0 115200     # watch the log; Ctrl+] to quit
+python -m serial.tools.miniterm /dev/ttyACM0 921600     # watch the log; Ctrl+] to quit
 ```
 
 The port is `/dev/ttyACM0` or `/dev/ttyUSB0` on Linux, `COM5`-style on Windows and
 `/dev/cu.usbmodem*` or `/dev/cu.usbserial-*` on macOS. If esptool cannot connect: hold `BOOT`,
 tap `RST`, release `BOOT`, retry, then press `RST` after flashing.
 
-For other pins, an LED or a different arena size, build from source instead.
+For the live mic, other pins or an LED, build from source instead.
 
 ## Build from source
+
+The current `dependencies.lock` and prebuilt image were built with ESP-IDF v6.1 and tested on an
+ESP32-S3 board; the project was first written against v5.5.5.
 
 ```bash
 # once: ESP-IDF v5.5.5 (what this project was built with)
@@ -77,8 +85,41 @@ idf.py merge-bin -o "$PWD/prebuilt/vu_gunshot_s3_merged.bin"   # refresh the pre
   (python 17.33) should print `GUNSHOT` and the noise clip (python 1.70) `noise`.
 - Timing: the frontend must stay well under 16 ms per frame, or live audio is dropped.
   The model time sets the slowest useful `CONFIG_VU_INFER_EVERY_FRAMES`.
-- `arena used`: TFLite Micro on the host needs 157 KB; the default arena is 160 KB.
+- `arena used`: on the S3, esp-tflite-micro with the ESP-NN kernels needs 233,936 B
+  (`arena used 239532 of 245760 B` with the default 240 KB). The 157 KB that TFLite Micro needs
+  on the host is not enough: a 160 KB arena fails `AllocateTensors` and the firmware stops there.
   If `AllocateTensors` fails, the log prints the largest free block.
+
+Measured on an ESP32-S3 at 240 MHz: `features differ 0/11968 (max 0)` and the exact Python logit
+on both clips, frontend 0.26 ms/frame, model 96 ms/window.
+
+## PC stream testing
+
+With `CONFIG_VU_PC_STREAM` the ESP32 scores wav files from the PC: the PC only sends PCM, the
+log-mel frontend and the int8 model run on the board. Each file is prepared like a training clip
+(mono mean, resampled to 16 kHz, first 6 s, zero-padded), about 2.5 s per file at 921600 baud.
+
+```bash
+pip install numpy pyserial soundfile scipy
+# close idf.py monitor first: the script needs the port
+python host/stream_dataset.py --port COM12 path/to/dataset --negative-dirs "*" --csv results/test.csv
+```
+
+- Labels come from folder names below the given folder: a file inside a folder named in
+  `--positive-dirs` (default `gunshot,gunshots,gun_shot,positive,1`) is a gunshot,
+  `--negative-dirs "*"` makes every other file noise.
+- `--csv` is written row by row (`file, group, window, start_s, label, logit, p, gunshot,
+  frontend_ms, model_ms`); `<name>_summary.txt` has the confusion matrix, accuracy, balanced
+  accuracy, precision, recall, F1 and the share of each folder detected as a gunshot.
+- `--resume` keeps the rows already in `--csv` and scores only the remaining files.
+- `--all-windows` scores every consecutive 6 s window of long recordings, not only the first.
+- `host/run_all_splits.bat [COM port]` (Windows) runs the `eval`, `val` and `train` folders of
+  one dataset into `results/`, resuming where an interrupted run stopped; set `DATASET` in it.
+
+Protocol, for other hosts: the PC sends `VUW1` and the ESP32 answers `VUR READY`; then 15 blocks
+of 25 hops (25 x 256 s16le samples), each answered with `VUR ACK`; then the ESP32 prints
+`VUR RESULT logit=... p=... gunshot=0|1 frontend_ms=... model_ms=...`. A block that does not
+arrive within 3 s gives `VUR ERROR timeout ...` and the ESP32 waits for `VUW1` again.
 
 ## Live testing
 

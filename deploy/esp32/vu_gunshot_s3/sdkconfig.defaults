@@ -10,3 +10,14 @@ CONFIG_ESP_MAIN_TASK_STACK_SIZE=8192
 # port, so the same image talks on either connector, including native-USB-only boards.
 CONFIG_ESP_CONSOLE_UART_DEFAULT=y
 CONFIG_ESP_CONSOLE_SECONDARY_USB_SERIAL_JTAG=y
+# Self-test at boot, then score wav windows streamed from the PC (host/stream_dataset.py)
+# instead of the live microphone. 921600 baud sends a 6 s window in about 2 s.
+CONFIG_VU_LIVE_MIC=n
+CONFIG_VU_PC_STREAM=y
+CONFIG_ESP_CONSOLE_UART_DEFAULT=n
+CONFIG_ESP_CONSOLE_UART_CUSTOM=y
+CONFIG_ESP_CONSOLE_UART_CUSTOM_NUM_0=y
+CONFIG_ESP_CONSOLE_UART_BAUDRATE=921600
+# esp-tflite-micro with the ESP-NN kernels asks for 233936 B on the S3 (the 157 KB in the README
+# is the host figure), so 160 KB fails AllocateTensors.
+CONFIG_VU_ARENA_KB=240

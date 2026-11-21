@@ -11,6 +11,15 @@ menu "Vu gunshot detector"
         bool "Run live detection from an I2S microphone"
         default y
 
+    config VU_PC_STREAM
+        bool "Score audio streamed from a PC over the console UART"
+        depends on !VU_LIVE_MIC
+        default y
+        help
+            host/stream_dataset.py sends 6 s windows of 16 kHz s16 PCM from wav files on the PC.
+            The frontend and the model run on the ESP32 and each logit is sent back as a
+            "VUR RESULT" line. Use the UART port (the USB-UART bridge), not the native USB port.
+
     config VU_I2S_BCLK_GPIO
         int "I2S BCLK (mic SCK) GPIO"
         depends on VU_LIVE_MIC

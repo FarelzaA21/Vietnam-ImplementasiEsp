@@ -52,7 +52,8 @@ kept here for porting to another firmware.
    Copy `vu_tiny_model/` into your component.
 2. Op resolver: `MicroMutableOpResolver<7>` with `AddConv2D`, `AddDepthwiseConv2D`,
    `AddFullyConnected`, `AddMean`, `AddPad`, `AddReduceMax`, `AddReshape`.
-3. Arena: start at 170 KB in internal RAM. After `AllocateTensors()`, call
+3. Arena: start at 240 KB in internal RAM on the S3 (esp-tflite-micro with the ESP-NN kernels
+   asks for 233,936 B; the host figure of ~157 KB is too small). After `AllocateTensors()`, call
    `interpreter.arena_used_bytes()` and trim to that number plus a margin.
 4. **Stream the frontend; do not buffer audio.** 6 s of s16 audio is 192 KB, and that
    plus the arena would not fit the ESP32-S2's 320 KB SRAM. Read the I2S mic (e.g. INMP441)

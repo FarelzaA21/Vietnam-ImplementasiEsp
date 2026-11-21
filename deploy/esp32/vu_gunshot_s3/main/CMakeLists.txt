@@ -10,5 +10,5 @@ endif()
 idf_component_register(
     SRCS "main.cc" "vu_frontend.c" "${model_dir}/vu_tiny_model_data.cc" "${model_dir}/vu_tiny_frontend.c"
     INCLUDE_DIRS "." "${model_dir}"
-    PRIV_REQUIRES esp_driver_i2s esp_driver_gpio esp_timer
+    PRIV_REQUIRES esp_driver_i2s esp_driver_gpio esp_driver_uart esp_timer
     EMBED_FILES ${embed_files})
